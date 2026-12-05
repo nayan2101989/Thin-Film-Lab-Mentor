@@ -173,6 +173,11 @@ a.btn[aria-disabled="true"]{opacity:.5;pointer-events:none}
 .pill{font:500 12px var(--f-mono);padding:4px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
 .pill.on{color:#1a7f37;border-color:#1a7f37}
 .pill.off{color:var(--amber);border-color:var(--amber)}
+.chat{background:var(--panel);border:2px solid var(--accent);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.chat-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.chat-head h2{margin:0;font:700 20px/1.2 var(--f-display)}
+.clog{display:flex;flex-direction:column;gap:14px}.clog:empty{display:none}
+.clog .msg.bot{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px;max-width:100%}
+.wrap>#chat{order:3}.wrap>.askbar{order:4}.wrap>#iosnote{order:4}
 #lq{font:15px var(--f-body);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:11px 12px;width:100%;box-sizing:border-box}
 #lq:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .hits{display:flex;flex-direction:column;gap:10px;margin-top:12px}
@@ -216,6 +221,14 @@ a.btn[aria-disabled="true"]{opacity:.5;pointer-events:none}
     <div class="stack"><span>spin coating</span><span>meniscus-guided blade coating</span><span>soft lithography</span><span>XRD</span><span>UV-Vis</span><span>FTIR</span><span>AFM</span><span>lithography</span><span>etch</span><span>CVD / ALD</span><span>CMP</span><span>SPC</span></div>
   </header>
 
+  <div class="chat" id="chat" hidden>
+    <div class="chat-head"><h2>Ask the Lab Mentor</h2><span class="pill on">free · no account</span></div>
+    <label for="cq" class="note" id="chint">Describe the film, the recipe and what went wrong, or ask about any thin-film or fab process.</label>
+    <textarea id="cq" placeholder="e.g. FAPbI3 blade-coated at 60 °C, 20 mm/s, film has pinholes near the edges…"></textarea>
+    <div class="row"><span class="status" id="cstat"></span><div class="btns"><button type="button" class="btn ghost" id="cnew">New topic</button><button type="button" class="btn" id="csend">Ask</button></div></div>
+    <div class="clog" id="clog" aria-live="polite"></div>
+    <p class="note">Answers come from an open AI model running on Cloudflare and can be wrong, so check them against your data. Your question is sent to that model but not stored by this app. For graph reading and deeper answers, use the Claude version below.</p>
+  </div>
   <div class="askbar">
     <a class="btn" id="askai" href="https://claude.ai/artifact/Q8DR1sEp3Rtx81SJAu5xgm" target="_blank" rel="noopener">Ask The Lab Mentor</a>
     <span class="pill" id="net">checking…</span>
@@ -832,6 +845,45 @@ if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!standalone)document.getElemen
  ["f-w","f-l","f-er","f-t","f-ci","f-vd","f-g1","f-g2"].forEach(id=>document.getElementById(id).addEventListener("input",tft));document.getElementById("f-reg").addEventListener("change",tft);
  document.getElementById("f-ask").onclick=()=>{if(!flast){fmsg.textContent="Upload a transfer curve or try the example first.";return}
   askWith("characterize",`My ${flast.ptype?"p":"n"}-type TFT (W ${flast.W} um, L ${flast.L} um, Ci ${fmt(flast.Ci*1e9,"nF/cm2")}, ${flast.reg==="sat"?"saturation":"linear"} regime): mobility ${fmt(flast.mu,"cm2/Vs")}, Vth ${fmt(flast.vth,"V")}, on/off ${fmt(flast.onoff)}${flast.ss?`, SS ${fmt(flast.ss*1000,"mV/dec")}`:""}. Is this good for this material, and what should I improve first? Semiconductor, dielectric, contacts and process: `)};
+}
+
+{
+ const CHAT_URL="https://lab-mentor-chat.mehedi1989.workers.dev/";
+ const chat=document.getElementById("chat");
+ if(CHAT_URL&&!CHAT_URL.startsWith("__")){
+  chat.hidden=false;
+  const cq=document.getElementById("cq"),send=document.getElementById("csend"),cnew=document.getElementById("cnew"),clog=document.getElementById("clog"),cstat=document.getElementById("cstat");
+  let turns=[],busy=false,cmode="";
+  const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const inl=s=>esc(s).replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>").replace(/(^|[^*])\*([^*\n]+)\*/g,"$1<em>$2</em>");
+  function md(src){let h="",l=null;const c=()=>{if(l){h+=`</${l}>`;l=null}};for(const raw of src.split("\n")){const t=raw.trimEnd();let m;
+   if(m=t.match(/^#{1,6}\s+(.*)/)){c();h+=`<h4>${inl(m[1])}</h4>`}else if(m=t.match(/^\s*[-*•]\s+(.*)/)){if(l!=="ul"){c();h+="<ul>";l="ul"}h+=`<li>${inl(m[1])}</li>`}
+   else if(m=t.match(/^\s*\d+[.)]\s+(.*)/)){if(l!=="ol"){c();h+="<ol>";l="ol"}h+=`<li>${inl(m[1])}</li>`}else if(!t.trim())c();else{c();h+=`<p>${inl(t)}</p>`}}c();return h}
+  function add(role,html,txt){const d=document.createElement("div");d.className="msg "+role;if(role==="user")d.textContent=txt;else d.innerHTML='<div class="who">Mentor</div>'+html;clog.append(d);return d}
+  async function ask(){
+   const text=cq.value.trim();if(!text||busy)return;
+   if(!navigator.onLine){cstat.textContent="You're offline. The calculators and library below still work.";return}
+   busy=true;send.disabled=true;cstat.textContent="Thinking…";
+   add("user","",text);cq.value="";turns.push({role:"user",content:text});while(turns.length>8)turns.splice(0,2);
+   const used=pick(text+" "+(turns.length>1?turns[turns.length-2].content.slice(0,300):""),4);
+   const bot=add("bot",'<p class="note">Thinking…</p>');bot.scrollIntoView({behavior:"smooth",block:"nearest"});
+   try{
+    const r=await fetch(CHAT_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:turns,mode:cmode,library:used.map(p=>p.text)})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||!j.answer){bot.innerHTML='<div class="who">Mentor</div><p>'+esc(j.message||"The mentor could not answer right now. Please try again in a minute.")+'</p>';turns.pop();cstat.textContent="";}
+    else{turns.push({role:"assistant",content:j.answer});bot.innerHTML='<div class="who">Mentor</div>'+md(j.answer)+(used.length?'<p class="note">Library entries consulted: '+esc(used.map(shortCite).join("; "))+'</p>':"");cstat.textContent=""}
+   }catch(e){bot.innerHTML='<div class="who">Mentor</div><p>Connection problem. Check your internet and try again.</p>';turns.pop();cstat.textContent=""}
+   busy=false;send.disabled=false;cmode="";
+  }
+  send.onclick=ask;cq.addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKey)){e.preventDefault();ask()}});
+  cnew.onclick=()=>{turns=[];clog.innerHTML="";cstat.textContent="New topic started."};
+  // calculators' "Ask the mentor" buttons now fill this box
+  askWith=(m,txt)=>{cmode=m;cq.value=txt;cq.focus();chat.scrollIntoView({behavior:"smooth",block:"start"});cstat.textContent="Add your details at the end, then press Ask."};
+  // the Claude button becomes the advanced option
+  askai.textContent="Advanced mentor (Claude)";
+  const upd=()=>{nettxt.textContent=navigator.onLine?"Reads graphs and gives deeper answers. Needs a free Claude login.":"You're offline. Everything on this page still works; the mentors need internet."};
+  addEventListener("online",upd);addEventListener("offline",upd);upd();
+ }
 }
 
 if("serviceWorker" in navigator&&location.protocol!=="file:")addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
