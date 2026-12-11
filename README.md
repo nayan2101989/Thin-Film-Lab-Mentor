@@ -1,12 +1,7 @@
-# Thin-Film Lab Mentor (offline edition)
+# Thin-Film Lab Mentor has moved
 
-Installable web app by Mehedi Hasan, EIT. Works offline after the first visit:
-solar cell, photodetector and photoconductor calculators, J–V file analysis,
-defect tables, photodetector parameters, the builder's recipe and a searchable
-library of about 90 entries. "Ask the AI mentor" opens the live Claude version
-(needs internet).
+The app now lives at https://mehedihasan.ca/thin-film-lab-mentor/
 
-Library entries are summaries in the builder's own words; cite the original papers.
-
-To update: replace index.html, and change `tf-mentor-v1` in sw.js to a new
-version (v2, v3...) so installed phones download the new copy.
+This repository only redirects the old address
+(nayan2101989.github.io/Thin-Film-Lab-Mentor/) to the new one. The search
+engine verification files are kept so Search Console ownership stays valid.
